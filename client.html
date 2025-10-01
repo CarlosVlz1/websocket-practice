@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NestJS WebSocket User CRUD Client</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1, h2 {
+            color: #333;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input, button {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        input {
+            width: 100%;
+            max-width: 300px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        .delete-btn {
+            background-color: #dc3545;
+        }
+        .delete-btn:hover {
+            background-color: #c82333;
+        }
+        .update-btn {
+            background-color: #28a745;
+        }
+        .update-btn:hover {
+            background-color: #218838;
+        }
+        #status {
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+        .connected {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .disconnected {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        #users {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            border: 1px solid #dee2e6;
+        }
+        .user-item {
+            background: white;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+        #messages {
+            height: 300px;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            padding: 10px;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+        }
+        .message {
+            margin-bottom: 5px;
+            padding: 5px;
+            border-radius: 3px;
+        }
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+        }
+    </style>
+</head>
+<body>
+    <h1>🚀 NestJS WebSocket User CRUD Client</h1>
+    
+    <div id="status" class="disconnected">
+        Disconnected from server
+    </div>
+
+    <div class="container">
+        <h2>Create User</h2>
+        <div class="form-group">
+            <label for="name">Name:</label>
+            <input type="text" id="name" placeholder="Enter user name" required>
+        </div>
+        <div class="form-group">
+            <label for="email">Email:</label>
+            <input type="email" id="email" placeholder="Enter user email" required>
+        </div>
+        <div class="form-group">
+            <label for="age">Age (optional):</label>
+            <input type="number" id="age" placeholder="Enter user age" min="0">
+        </div>
+        <button onclick="createUser()">Create User</button>
+        <button onclick="getUsers()">Refresh Users</button>
+    </div>
+
+    <div class="container">
+        <h2>Update User</h2>
+        <div class="form-group">
+            <label for="updateId">User ID:</label>
+            <input type="text" id="updateId" placeholder="Enter user ID to update">
+        </div>
+        <div class="form-group">
+            <label for="updateName">Name:</label>
+            <input type="text" id="updateName" placeholder="New name (optional)">
+        </div>
+        <div class="form-group">
+            <label for="updateEmail">Email:</label>
+            <input type="email" id="updateEmail" placeholder="New email (optional)">
+        </div>
+        <div class="form-group">
+            <label for="updateAge">Age:</label>
+            <input type="number" id="updateAge" placeholder="New age (optional)" min="0">
+        </div>
+        <button class="update-btn" onclick="updateUser()">Update User</button>
+    </div>
+
+    <div class="container">
+        <h2>Delete User</h2>
+        <div class="form-group">
+            <label for="deleteId">User ID:</label>
+            <input type="text" id="deleteId" placeholder="Enter user ID to delete">
+        </div>
+        <button class="delete-btn" onclick="deleteUser()">Delete User</button>
+    </div>
+
+    <div class="container">
+        <h2>Users List</h2>
+        <div id="users">
+            <p>No users found. Create some users to see them here.</p>
+        </div>
+    </div>
+
+    <div class="container">
+        <h2>Messages</h2>
+        <div id="messages"></div>
+        <button onclick="clearMessages()">Clear Messages</button>
+    </div>
+
+    <script>
+        const socket = io('http://localhost:3000');
+        
+        // Connection status
+        socket.on('connect', () => {
+            updateStatus('Connected to server', 'connected');
+            addMessage('Connected to WebSocket server', 'success');
+        });
+
+        socket.on('disconnect', () => {
+            updateStatus('Disconnected from server', 'disconnected');
+            addMessage('Disconnected from WebSocket server', 'error');
+        });
+
+        socket.on('connection', (response) => {
+            addMessage(`Server: ${response.message}. Client ID: ${response.data.clientId}`, 'info');
+        });
+
+        // CRUD Response handlers
+        socket.on('createUserResponse', (response) => {
+            if (response.success) {
+                addMessage(`User created: ${response.data.name} (${response.data.id})`, 'success');
+                clearCreateForm();
+                getUsers();
+            } else {
+                addMessage(`Error creating user: ${response.error}`, 'error');
+            }
+        });
+
+        socket.on('getUsersResponse', (response) => {
+            if (response.success) {
+                displayUsers(response.data);
+                addMessage(`Retrieved ${response.data.length} users`, 'success');
+            } else {
+                addMessage(`Error getting users: ${response.error}`, 'error');
+            }
+        });
+
+        socket.on('updateUserResponse', (response) => {
+            if (response.success) {
+                addMessage(`User updated: ${response.data.name} (${response.data.id})`, 'success');
+                clearUpdateForm();
+                getUsers();
+            } else {
+                addMessage(`Error updating user: ${response.error}`, 'error');
+            }
+        });
+
+        socket.on('deleteUserResponse', (response) => {
+            if (response.success) {
+                addMessage(`User deleted: ${response.data.name} (${response.data.id})`, 'success');
+                document.getElementById('deleteId').value = '';
+                getUsers();
+            } else {
+                addMessage(`Error deleting user: ${response.error}`, 'error');
+            }
+        });
+
+        // Real-time event handlers
+        socket.on('userCreated', (response) => {
+            addMessage(`🔔 Real-time: User created by another client - ${response.data.name}`, 'info');
+            getUsers();
+        });
+
+        socket.on('userUpdated', (response) => {
+            addMessage(`🔔 Real-time: User updated by another client - ${response.data.name}`, 'info');
+            getUsers();
+        });
+
+        socket.on('userDeleted', (response) => {
+            addMessage(`🔔 Real-time: User deleted by another client - ${response.data.name}`, 'info');
+            getUsers();
+        });
+
+        // Functions
+        function updateStatus(message, className) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = className;
+        }
+
+        function addMessage(message, type = 'info') {
+            const messages = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            messageDiv.textContent = `${new Date().toLocaleTimeString()}: ${message}`;
+            messages.appendChild(messageDiv);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function clearMessages() {
+            document.getElementById('messages').innerHTML = '';
+        }
+
+        function createUser() {
+            const name = document.getElementById('name').value;
+            const email = document.getElementById('email').value;
+            const age = document.getElementById('age').value;
+
+            if (!name || !email) {
+                addMessage('Name and email are required', 'error');
+                return;
+            }
+
+            const userData = { name, email };
+            if (age) userData.age = parseInt(age);
+
+            socket.emit('createUser', userData);
+        }
+
+        function getUsers() {
+            socket.emit('getUsers');
+        }
+
+        function updateUser() {
+            const id = document.getElementById('updateId').value;
+            const name = document.getElementById('updateName').value;
+            const email = document.getElementById('updateEmail').value;
+            const age = document.getElementById('updateAge').value;
+
+            if (!id) {
+                addMessage('User ID is required for update', 'error');
+                return;
+            }
+
+            const updateData = {};
+            if (name) updateData.name = name;
+            if (email) updateData.email = email;
+            if (age) updateData.age = parseInt(age);
+
+            if (Object.keys(updateData).length === 0) {
+                addMessage('At least one field must be provided for update', 'error');
+                return;
+            }
+
+            socket.emit('updateUser', { id, updateUserDto: updateData });
+        }
+
+        function deleteUser() {
+            const id = document.getElementById('deleteId').value;
+            
+            if (!id) {
+                addMessage('User ID is required for deletion', 'error');
+                return;
+            }
+
+            if (confirm('Are you sure you want to delete this user?')) {
+                socket.emit('deleteUser', { id });
+            }
+        }
+
+        function displayUsers(users) {
+            const usersDiv = document.getElementById('users');
+            
+            if (users.length === 0) {
+                usersDiv.innerHTML = '<p>No users found. Create some users to see them here.</p>';
+                return;
+            }
+
+            usersDiv.innerHTML = users.map(user => `
+                <div class="user-item">
+                    <strong>${user.name}</strong> (${user.email})
+                    ${user.age ? ` - Age: ${user.age}` : ''}
+                    <br>
+                    <small>ID: ${user.id}</small>
+                    <br>
+                    <small>Created: ${new Date(user.createdAt).toLocaleString()}</small>
+                    ${user.updatedAt !== user.createdAt ? `<br><small>Updated: ${new Date(user.updatedAt).toLocaleString()}</small>` : ''}
+                    <br>
+                    <button onclick="fillUpdateForm('${user.id}', '${user.name}', '${user.email}', ${user.age || 'null'})">Edit</button>
+                    <button class="delete-btn" onclick="fillDeleteForm('${user.id}')">Delete</button>
+                </div>
+            `).join('');
+        }
+
+        function fillUpdateForm(id, name, email, age) {
+            document.getElementById('updateId').value = id;
+            document.getElementById('updateName').value = name;
+            document.getElementById('updateEmail').value = email;
+            document.getElementById('updateAge').value = age !== 'null' ? age : '';
+        }
+
+        function fillDeleteForm(id) {
+            document.getElementById('deleteId').value = id;
+        }
+
+        function clearCreateForm() {
+            document.getElementById('name').value = '';
+            document.getElementById('email').value = '';
+            document.getElementById('age').value = '';
+        }
+
+        function clearUpdateForm() {
+            document.getElementById('updateId').value = '';
+            document.getElementById('updateName').value = '';
+            document.getElementById('updateEmail').value = '';
+            document.getElementById('updateAge').value = '';
+        }
+
+        // Load users on page load
+        socket.on('connect', () => {
+            setTimeout(() => getUsers(), 1000);
+        });
+    </script>
+</body>
+</html>
